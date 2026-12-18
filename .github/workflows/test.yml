@@ -1,0 +1,79 @@
+name: Test the cask
+
+'on':
+  workflow_dispatch: {}
+  pull_request: {}
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    name: Audit, install and zap on macOS 26
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_ANALYTICS: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tap, with this checkout's cask
+        run: |
+          set -euo pipefail
+          brew tap gethotbar/tap
+          cp Casks/hotbar.rb "$(brew --repository gethotbar/tap)/Casks/hotbar.rb"
+          brew info --cask gethotbar/tap/hotbar
+
+      - name: Audit
+        run: brew audit --cask --online --strict --signing gethotbar/tap/hotbar
+
+      - name: Install
+        run: brew install --cask gethotbar/tap/hotbar
+
+      - name: Check the installed app
+        run: |
+          set -euo pipefail
+          app=/Applications/Hotbar.app
+          plist="$app/Contents/Info.plist"
+          codesign --verify --deep --strict "$app"
+          assessment=$(spctl -a -vv "$app" 2>&1)
+          printf '%s\n' "$assessment"
+          grep -qx "$app: accepted" <<< "$assessment"
+          grep -qx 'source=Notarized Developer ID' <<< "$assessment"
+          grep -qx 'origin=Developer ID Application: Richard Barcellos (4GZLSRFBZ9)' <<< "$assessment"
+          [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == app.hotbar.Hotbar ]]
+          version=$(brew info --cask --json=v2 gethotbar/tap/hotbar | jq -r '.casks[0].version')
+          build=$(curl -q --proto '=https' --tlsv1.2 -fsS --max-redirs 0 https://updates.gethotbar.app/appcast.xml \
+            | python3 -Ic 'import sys, xml.etree.ElementTree as ET
+          ns = {"sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
+          items = [i for i in ET.parse(sys.stdin).iterfind("channel/item") if i.findtext("sparkle:shortVersionString", namespaces=ns) == sys.argv[1]]
+          print(items[0].findtext("sparkle:version", namespaces=ns) if len(items) == 1 else "")' "$version")
+          short=$(plutil -extract CFBundleShortVersionString raw "$plist")
+          bundle=$(plutil -extract CFBundleVersion raw "$plist")
+          echo "Installed Hotbar $short ($bundle); cask $version, appcast build $build"
+          [[ -n "$build" && "$short" == "$version" && "$bundle" == "$build" ]]
+
+      - name: Uninstall with zap
+        run: |
+          set -euo pipefail
+          paths=()
+          while IFS= read -r path; do paths+=("${path/#\~/$HOME}"); done < <(
+            brew info --cask --json=v2 gethotbar/tap/hotbar | jq -r '.casks[0].artifacts[] | .zap? // empty | .[] | .trash? // empty | .[]')
+          [[ ${#paths[@]} -gt 0 ]]
+          for path in "${paths[@]}"; do
+            if [[ "$path" == *.plist ]]; then
+              mkdir -p "$(dirname "$path")" && plutil -create xml1 "$path"
+            else
+              mkdir -p "$path" && touch "$path/seed"
+            fi
+          done
+          brew uninstall --zap --cask gethotbar/tap/hotbar
+          left=0
+          for path in /Applications/Hotbar.app "${paths[@]}"; do
+            if [[ -e "$path" ]]; then echo "Still present: $path"; left=1; else echo "Removed: $path"; fi
+          done
+          exit "$left"

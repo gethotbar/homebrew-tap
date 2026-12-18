@@ -43,3 +43,5 @@ The script fails, and leaves the cask unchanged, unless all of these hold:
 - the cask has exactly one `version` line and one `sha256` line
 
 It then rewrites only those two lines and doesn't commit. Commit the change to `main` yourself.
+
+Every pull request, and any manual run of **Test the cask**, audits the cask on macOS 26, installs it, checks the app's signature, notarization and version, then uninstalls it with `--zap` and checks that nothing is left.
