@@ -1,0 +1,38 @@
+#!/bin/bash
+# Point Casks/hotbar.rb at a published Hotbar release. Run from the tap's root after the release is live:
+#
+#   bash script/bump-cask 1.0
+#
+# It downloads the versioned DMG from the update host and checks its SHA-256 against the SHA256SUMS
+# that the release attached on GitHub. It also checks that the live appcast offers the version. Then it
+# rewrites the cask's version and sha256 lines. It never commits or pushes.
+set -euo pipefail
+
+version=${1:-}
+[[ "$version" =~ ^[1-9][0-9]{0,2}\.[0-9]{1,3}(\.[0-9]{1,3})?$ ]] || { echo "Usage: script/bump-cask VERSION (like 1.0)"; exit 2; }
+cask=Casks/hotbar.rb
+[[ -f "$cask" ]] || { echo "Run this from the tap's root"; exit 2; }
+host=https://updates.gethotbar.app
+sums=https://github.com/rickbarcellos/hotbar/releases/download/v$version/SHA256SUMS
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+fetch() { curl -q --proto '=https' --tlsv1.2 -fsS "$@"; }
+
+fetch --max-redirs 0 -o "$work/appcast.xml" "$host/appcast.xml"
+grep -q "<sparkle:shortVersionString>$version</sparkle:shortVersionString>" "$work/appcast.xml" \
+  || { echo "The live appcast doesn't offer $version yet"; exit 1; }
+fetch --max-redirs 0 -o "$work/Hotbar.dmg" "$host/Hotbar-$version.dmg"
+fetch -L --max-redirs 2 -o "$work/SHA256SUMS" "$sums"
+digest=$(shasum -a 256 "$work/Hotbar.dmg" | cut -d' ' -f1)
+published=$(awk '$2 == "Hotbar.dmg" { print $1 }' "$work/SHA256SUMS")
+[[ "$published" =~ ^[0-9a-f]{64}$ && "$digest" == "$published" ]] \
+  || { echo "Hotbar-$version.dmg doesn't match the release's SHA256SUMS"; exit 1; }
+
+awk -v version="$version" -v digest="$digest" '
+  /^  version "[^"]*"$/ { print "  version \"" version "\""; v++; next }
+  /^  sha256 "[0-9a-f]+"$/ { print "  sha256 \"" digest "\""; s++; next }
+  { print }
+  END { if (v != 1 || s != 1) exit 1 }
+' "$cask" > "$work/hotbar.rb" || { echo "$cask doesn't have exactly one version and one sha256 line"; exit 1; }
+cat "$work/hotbar.rb" > "$cask"
+echo "$cask: version $version, sha256 $digest"
