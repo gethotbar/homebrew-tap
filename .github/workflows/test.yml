@@ -24,15 +24,19 @@ jobs:
       - name: Tap, with this checkout's cask
         run: |
           set -euo pipefail
+          brew --version
           brew tap gethotbar/tap
           cp Casks/hotbar.rb "$(brew --repository gethotbar/tap)/Casks/hotbar.rb"
-          brew info --cask gethotbar/tap/hotbar
+
+      - name: Install the way the README says
+        run: brew install --cask gethotbar/tap/hotbar
 
       - name: Audit
-        run: brew audit --cask --online --strict --signing gethotbar/tap/hotbar
-
-      - name: Install
-        run: brew install --cask gethotbar/tap/hotbar
+        run: |
+          set -euo pipefail
+          brew trust
+          brew trust | grep -q 'gethotbar/tap/hotbar'
+          brew audit --cask --online --strict --signing gethotbar/tap/hotbar
 
       - name: Check the installed app
         run: |

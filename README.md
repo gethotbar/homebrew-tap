@@ -8,6 +8,8 @@ brew install --cask gethotbar/tap/hotbar
 
 Hotbar needs macOS 26 or later on Apple silicon.
 
+Installing by the full name `gethotbar/tap/hotbar` also tells Homebrew to trust this one cask. Commands such as `brew info gethotbar/tap/hotbar` refuse to load it before that, so run `brew trust --cask gethotbar/tap/hotbar` first if you want to look before installing.
+
 ## Updates
 
 Hotbar updates itself. Automatic checks stay off until you turn them on in **Settings › General**, and you can also check from the app menu. Because the app updates itself, `brew upgrade` skips it unless you pass `--greedy`.
@@ -44,4 +46,4 @@ The script fails, and leaves the cask unchanged, unless all of these hold:
 
 It then rewrites only those two lines and doesn't commit. Commit the change to `main` yourself.
 
-Every pull request, and any manual run of **Test the cask**, audits the cask on macOS 26, installs it, checks the app's signature, notarization and version, then uninstalls it with `--zap` and checks that nothing is left.
+Every pull request, and any manual run of **Test the cask**, installs the cask on macOS 26 with the command above, audits it, checks the app's signature, notarization and version, then uninstalls it with `--zap` and checks that nothing is left.
