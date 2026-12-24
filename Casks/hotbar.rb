@@ -1,6 +1,6 @@
 cask "hotbar" do
-  version "1.0.5"
-  sha256 "f9df37ddd5e806fce566364c4fe52df28f8b4d39752f7ad988815a9274c73030"
+  version "1.0.6"
+  sha256 "468f184221739b5fb4b950680ed23a3ee0f2a547843c71ad70c000c52c1d488c"
 
   url "https://updates.gethotbar.app/Hotbar-#{version}.dmg"
   name "Hotbar"
